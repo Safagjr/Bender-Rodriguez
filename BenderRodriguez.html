@@ -1,0 +1,996 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#4f46e5">
+<meta name="description" content="Tu asistente personal de tareas, mercado y recordatorios">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="OrganizaTuDía">
+<link rel="manifest" href="./manifest.json">
+<link rel="apple-touch-icon" href="https://cdn-icons-png.flaticon.com/512/2693/2693507.png">
+<link rel="icon" type="image/png" href="https://cdn-icons-png.flaticon.com/512/2693/2693507.png">
+<title>OrganizaTuDía</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{--primary:#4f46e5;--primary-dark:#4338ca;--bg:#f8fafc;--card:#ffffff;--text:#1e293b;--muted:#64748b;--border:#e2e8f0;--success:#10b981;--danger:#ef4444;--warning:#f59e0b;--shadow:0 4px 6px -1px rgb(0 0 0 / 0.1),0 2px 4px -1px rgb(0 0 0 / 0.06);--radius:16px}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--text);-webkit-tap-highlight-color:transparent}
+button{cursor:pointer;font-family:inherit;border:none;background:none}
+.screen{display:none;padding:env(safe-area-inset-top,0) 16px 90px 16px;animation:fadeIn .25s}
+.screen.active{display:block}
+@keyframes fadeIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+header{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;background:var(--card);border-bottom:1px solid var(--border);position:sticky;top:0;z-index:10}
+.brand{font-weight:700;color:var(--primary);font-size:1.25rem}
+.user-chip{display:flex;align-items:center;gap:8px;background:#f1f5f9;padding:6px 12px;border-radius:20px;font-size:.85rem;font-weight:600}
+.page-title{font-size:1.5rem;font-weight:700;margin:20px 16px 12px}
+.sub{font-size:.9rem;color:var(--muted);margin:0 16px 20px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:20px;margin:0 16px 16px;box-shadow:var(--shadow)}
+.input-group{display:flex;gap:10px;margin-bottom:14px;flex-wrap:wrap}
+.input-group > *{flex:1;min-width:120px}
+input,select,textarea{width:100%;padding:12px 14px;border:1px solid var(--border);border-radius:12px;font-size:1rem;background:#fff;transition:border .2s}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--primary);box-shadow:0 0 0 3px rgba(79,70,229,0.1)}
+textarea{resize:vertical;min-height:80px}
+.btn{padding:12px 20px;border-radius:12px;font-weight:600;font-size:1rem;transition:.2s;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.btn-primary{background:var(--primary);color:#fff}
+.btn-primary:hover{background:var(--primary-dark)}
+.btn-secondary{background:#f1f5f9;color:var(--text);border:1px solid var(--border)}
+.btn-secondary:hover{background:#e2e8f0}
+.btn-sm{padding:8px 12px;font-size:.85rem;border-radius:8px}
+.btn-danger{background:#fee2e2;color:var(--danger)}
+.btn-danger:hover{background:#fca5a5;color:#fff}
+.btn-icon{background:transparent;font-size:1.15rem;padding:6px;border-radius:8px;transition:.2s}
+.btn-icon:hover{background:#f1f5f9}
+
+/* Tarjetas */
+.item-card{display:flex;align-items:center;gap:12px;padding:16px;background:#fff;border:1px solid var(--border);border-left:4px solid var(--primary);border-radius:12px;margin-bottom:12px;box-shadow:0 1px 3px rgba(0,0,0,.05)}
+.item-card.completed{opacity:0.65;background:#f8fafc;border-left-color:var(--muted)}
+.item-card.completed .item-title{text-decoration:line-through;color:var(--muted)}
+.checkbox{width:24px;height:24px;border-radius:6px;border:2px solid var(--border);position:relative;cursor:pointer;flex-shrink:0;display:flex;align-items:center;justify-content:center;transition:.2s}
+.checkbox.checked{background:var(--success);border-color:var(--success);color:#fff}
+.checkbox.checked::after{content:'✔';font-weight:700;font-size:14px}
+.item-content{flex:1;min-width:0}
+.item-title{font-weight:600;display:block;font-size:1rem;margin-bottom:4px}
+.item-meta{font-size:.8rem;color:var(--muted);display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.badge{font-size:.7rem;padding:4px 8px;border-radius:6px;font-weight:700;text-transform:capitalize}
+.badge-personal{background:#dbeafe;color:#1d4ed8}
+.badge-trabajo{background:#fce7f3;color:#be185d}
+.badge-mercado{background:#fef3c7;color:#b45309}
+.badge-urgente{background:#fee2e2;color:#dc2626}
+.item-actions{display:flex;gap:4px}
+
+.empty{text-align:center;padding:40px 20px;color:var(--muted)}
+.empty-icon{font-size:3rem;margin-bottom:10px;opacity:0.5}
+
+/* Modales */
+.modal-overlay{position:fixed;inset:0;background:rgba(15,23,42,.6);display:none;align-items:flex-end;justify-content:center;z-index:1000;backdrop-filter:blur(2px)}
+@media(min-width:600px){.modal-overlay{align-items:center;padding:20px}}
+.modal-overlay.open{display:flex;animation:fadeIn .2s}
+.modal{background:#fff;border-radius:20px 20px 0 0;width:100%;max-width:500px;max-height:90vh;display:flex;flex-direction:column;animation:slideUp .3s}
+@media(min-width:600px){.modal{border-radius:20px}}
+@keyframes slideUp{from{transform:translateY(100%)}to{transform:translateY(0)}}
+.modal-head{padding:20px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center}
+.modal-title{font-size:1.2rem;font-weight:700}
+.close-modal{font-size:1.5rem;color:var(--muted);padding:4px 8px}
+.modal-body{padding:20px;display:grid;gap:16px;overflow-y:auto}
+.modal-foot{padding:16px 20px;border-top:1px solid var(--border);display:flex;gap:10px}
+.modal-foot .btn{flex:1}
+.label-check{display:flex;align-items:center;gap:10px;font-size:.95rem;cursor:pointer;padding:8px 0}
+.label-check input{width:18px;height:18px}
+
+/* Calendario (compacto) */
+.cal-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;margin-bottom:10px}
+.cal-day-head{text-align:center;font-size:.75rem;font-weight:700;color:var(--muted);padding:4px 0}
+.cal-day{height:40px;min-height:40px;display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:8px;cursor:pointer;position:relative;border:1px solid transparent;background:#f8fafc;aspect-ratio:auto}
+.cal-day:hover{background:#e2e8f0}
+.cal-day.today{border-color:var(--primary);background:#eef2ff;font-weight:700;color:var(--primary)}
+.cal-day.selected{background:var(--primary);color:#fff}
+.cal-day.selected .dot{background:#fff}
+.cal-day .num{font-size:.85rem}
+.cal-day .dot{width:5px;height:5px;border-radius:50%;background:var(--primary);position:absolute;bottom:4px}
+.cal-details{background:#fff;border-radius:12px;padding:14px;border:1px solid var(--border);margin:0 16px 14px;max-height:40vh;overflow-y:auto}
+.cal-details h3{font-size:.95rem;margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center}
+.cal-item{display:flex;align-items:center;gap:10px;padding:8px 0;font-size:.9rem;border-bottom:1px solid #f1f5f9}
+.cal-item:last-child{border-bottom:none}
+
+/* Navegación */
+.bottom-nav{position:fixed;bottom:0;left:0;right:0;background:var(--card);border-top:1px solid var(--border);display:flex;padding:env(safe-area-inset-bottom,10px) 8px 10px;z-index:100}
+.nav-item{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px;font-size:.7rem;color:var(--muted);cursor:pointer}
+.nav-item.active{color:var(--primary);font-weight:700}
+.nav-item .k{font-size:1.3rem}
+#toast{position:fixed;bottom:90px;left:50%;transform:translateX(-50%) translateY(20px);background:var(--text);color:#fff;padding:12px 24px;border-radius:30px;box-shadow:var(--shadow);opacity:0;transition:.3s;z-index:2000;font-size:.9rem;pointer-events:none;white-space:nowrap}
+#toast.show{transform:translateX(-50%) translateY(0);opacity:1}
+
+/* Auth */
+.auth-box{max-width:400px;margin:40px auto;padding:0 16px}
+.auth-card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:32px 24px;box-shadow:var(--shadow)}
+.auth-tabs{display:flex;border-bottom:1px solid var(--border);margin-bottom:24px}
+.auth-tab{padding:12px 0;flex:1;text-align:center;font-weight:600;color:var(--muted);border-bottom:2px solid transparent;cursor:pointer}
+.auth-tab.active{color:var(--primary);border-bottom-color:var(--primary)}
+.divider{display:flex;align-items:center;gap:12px;color:var(--muted);font-size:.8rem;margin:20px 0}
+.divider::before,.divider::after{content:'';flex:1;height:1px;background:var(--border)}
+.error-msg{color:var(--danger);font-size:.85rem;margin-top:12px;text-align:center;min-height:20px;background:#fee2e2;padding:8px;border-radius:8px;display:none}
+.error-msg.show{display:block}
+</style>
+</head>
+<body>
+
+<div id="toast"></div>
+
+<!-- Auth -->
+<div id="screen-auth" class="screen active">
+  <div class="auth-box">
+    <div class="auth-card">
+      <div style="text-align:center;margin-bottom:24px">
+        <div class="brand" style="display:block;font-size:1.5rem">OrganizaTu<span style="color:var(--text)">Día</span></div>
+        <div style="font-size:.9rem;color:var(--muted);margin-top:4px">Tu asistente personal</div>
+      </div>
+      <div class="auth-tabs">
+        <div class="auth-tab active" id="tab-login" onclick="setAuthMode('login')">Iniciar sesión</div>
+        <div class="auth-tab" id="tab-signup" onclick="setAuthMode('signup')">Crear cuenta</div>
+      </div>
+      <form id="form-auth" onsubmit="handleAuth(event)">
+        <input type="email" id="auth-email" placeholder="Correo electrónico" required style="margin-bottom:12px">
+        <input type="password" id="auth-pass" placeholder="Contraseña" required style="margin-bottom:16px">
+        <button type="submit" class="btn btn-primary" id="btn-auth-submit" style="width:100%">Continuar</button>
+      </form>
+      <div id="auth-error" class="error-msg"></div>
+      <div class="divider">O continúa con</div>
+      <button class="btn btn-secondary" style="width:100%;margin-bottom:12px" onclick="signInGoogle()">Google</button>
+    </div>
+  </div>
+</div>
+
+<!-- App -->
+<div id="screen-app" class="screen">
+  <header>
+    <div class="brand">OrganizaTu<span style="color:var(--text)">Día</span></div>
+    <div class="user-chip"><span id="chip-user">U</span></div>
+  </header>
+
+  <!-- TAREAS -->
+  <div id="sec-tasks" class="screen">
+    <div class="page-title">Mis Tareas</div>
+    <div class="sub">Organiza tu día y prioriza lo importante</div>
+    <button class="btn btn-primary" style="width:100%;margin-bottom:20px" onclick="openTaskModal()">+ Nueva Tarea</button>
+    <div id="listaTareas"></div>
+  </div>
+
+  <!-- MERCADO -->
+  <div id="sec-market" class="screen">
+    <div class="page-title">Lista de Mercado</div>
+    <div class="sub">No olvides nada en tus compras</div>
+    <button class="btn btn-primary" style="width:100%;margin-bottom:20px" onclick="openMarketModal()">+ Agregar Producto</button>
+    <div id="listaMercado"></div>
+  </div>
+
+  <!-- RECORDATORIOS -->
+  <div id="sec-reminders" class="screen">
+    <div class="page-title">Recordatorios</div>
+    <div class="sub">Avisos importantes programados</div>
+    <button class="btn btn-primary" style="width:100%;margin-bottom:20px" onclick="openReminderModal()">+ Nuevo Recordatorio</button>
+    <div id="listaRecordatorios"></div>
+  </div>
+
+  <!-- CALENDARIO -->
+  <div id="sec-calendar" class="screen">
+    <div class="page-title">Calendario</div>
+    <div class="sub">Tus eventos y pendientes por día</div>
+    <div class="card" style="margin:0 16px 10px 16px">
+      <div class="cal-header">
+        <h2 id="mesActual" style="font-size:1.1rem;text-transform:capitalize"></h2>
+        <div style="display:flex;gap:8px">
+          <button class="btn btn-secondary btn-sm" onclick="cambiarMes(-1)">◀</button>
+          <button class="btn btn-secondary btn-sm" onclick="cambiarMes(1)">▶</button>
+        </div>
+      </div>
+      <div class="cal-grid" id="diasSemana"></div>
+      <div class="cal-grid" id="calDias"></div>
+    </div>
+    <div class="cal-details" id="calDetalles">
+      <h3>📋 Pendientes</h3>
+    </div>
+  </div>
+
+  <!-- PERFIL -->
+  <div id="sec-profile" class="screen">
+    <div class="page-title">Mi Perfil</div>
+    <div class="sub">Ajustes y cuenta</div>
+    <div class="card" style="text-align:center;padding:32px 20px;margin:0 16px">
+      <div style="width:80px;height:80px;background:#eef2ff;border-radius:50%;margin:0 auto 16px;display:flex;align-items:center;justify-content:center;font-size:2rem;color:var(--primary)">👤</div>
+      <h2 id="profileEmail" style="font-size:1.1rem;margin-bottom:4px"></h2>
+      <p style="color:var(--muted);font-size:.9rem;margin-bottom:24px">Cuenta de OrganizaTuDía</p>
+      <div style="text-align:left;background:#f8fafc;padding:16px;border-radius:12px;margin-bottom:24px">
+        <label class="label-check">
+          <input type="checkbox" id="toggle-notif" onchange="requestNotif()"> 
+          Activar notificaciones del sistema
+        </label>
+      </div>
+      <button class="btn btn-danger" style="width:100%" onclick="signOut()">Cerrar Sesión</button>
+    </div>
+  </div>
+</div>
+
+<!-- NAVEGACIÓN -->
+<nav class="bottom-nav">
+  <div class="nav-item active" onclick="showSection('tasks')"><span class="k">✓</span><span>Tareas</span></div>
+  <div class="nav-item" onclick="showSection('market')"><span class="k">🛒</span><span>Mercado</span></div>
+  <div class="nav-item" onclick="showSection('reminders')"><span class="k">🔔</span><span>Recordatorios</span></div>
+  <div class="nav-item" onclick="showSection('calendar')"><span class="k">📅</span><span>Calendario</span></div>
+  <div class="nav-item" onclick="showSection('profile')"><span class="k">👤</span><span>Perfil</span></div>
+</nav>
+
+<!-- MODAL TAREA -->
+<div class="modal-overlay" id="modalTask">
+  <div class="modal">
+    <div class="modal-head"><div class="modal-title" id="mtTask">Nueva Tarea</div><div class="close-modal" onclick="closeModal('modalTask')">&times;</div></div>
+    <div class="modal-body">
+      <div><label style="font-size:.85rem;font-weight:600;color:var(--muted)">Título</label><input type="text" id="tkTitulo" placeholder="Ej: Comprar víveres"></div>
+      <div><label style="font-size:.85rem;font-weight:600;color:var(--muted)">Descripción (Opcional)</label><textarea id="tkDesc" placeholder="Detalles..."></textarea></div>
+      <div class="input-group">
+        <div><label style="font-size:.85rem;font-weight:600;color:var(--muted)">Fecha</label><input type="date" id="tkFecha"></div>
+        <div><label style="font-size:.85rem;font-weight:600;color:var(--muted)">Hora</label><input type="time" id="tkHora"></div>
+      </div>
+      <div><label style="font-size:.85rem;font-weight:600;color:var(--muted)">Categoría / Prioridad</label>
+        <select id="tkTag">
+          <option value="personal">Personal </option>
+          <option value="trabajo">Trabajo </option>
+          <option value="mercado">Mercado </option>
+          <option value="urgente">Urgente </option>
+        </select>
+      </div>
+      <label class="label-check"><input type="checkbox" id="tkNotif"> Recordarme con notificación</label>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-secondary" onclick="closeModal('modalTask')">Cancelar</button>
+      <button class="btn btn-primary" onclick="saveTask()">Guardar Tarea</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL MERCADO -->
+<div class="modal-overlay" id="modalMarket">
+  <div class="modal">
+    <div class="modal-head"><div class="modal-title">Agregar Producto</div><div class="close-modal" onclick="closeModal('modalMarket')">&times;</div></div>
+    <div class="modal-body">
+      <div><label style="font-size:.85rem;font-weight:600;color:var(--muted)">Producto</label><input type="text" id="mkNombre" placeholder="Ej: Leche"></div>
+      <div class="input-group">
+        <div><label style="font-size:.85rem;font-weight:600;color:var(--muted)">Cantidad</label><input type="number" id="mkCantidad" min="1" value="1"></div>
+        <div><label style="font-size:.85rem;font-weight:600;color:var(--muted)">Categoría</label>
+          <select id="mkCategoria">
+            <option value="Granos">Granos</option>
+            <option value="lacteos">Lácteos</option>
+            <option value="carnes">Carnes</option>
+            <option value="frutas">Frutas/Verduras</option>
+            <option value="limpieza">Limpieza</option>
+            <option value="Otros">Otros</option>
+          </select>
+        </div>
+      </div>
+      <label class="label-check"><input type="checkbox" id="mkUrgente"> Marcar como urgente</label>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-secondary" onclick="closeModal('modalMarket')">Cancelar</button>
+      <button class="btn btn-primary" onclick="saveMarket()">Agregar</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL RECORDATORIO -->
+<div class="modal-overlay" id="modalReminder">
+  <div class="modal">
+    <div class="modal-head"><div class="modal-title" id="mrTitle">Nuevo Recordatorio</div><div class="close-modal" onclick="closeModal('modalReminder')">&times;</div></div>
+    <div class="modal-body">
+      <div><label style="font-size:.85rem;font-weight:600;color:var(--muted)">Título</label><input type="text" id="rmTitulo" placeholder="Ej: Llamar al médico"></div>
+      <div><label style="font-size:.85rem;font-weight:600;color:var(--muted)">Descripción</label><textarea id="rmDesc" placeholder="Detalles..."></textarea></div>
+      <div class="input-group">
+        <div><label style="font-size:.85rem;font-weight:600;color:var(--muted)">Fecha</label><input type="date" id="rmFecha"></div>
+        <div><label style="font-size:.85rem;font-weight:600;color:var(--muted)">Hora</label><input type="time" id="rmHora"></div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-secondary" onclick="closeModal('modalReminder')">Cancelar</button>
+      <button class="btn btn-primary" onclick="saveReminder()" id="btn-rm-save">Programar</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const SUPABASE_URL = 'https://jvawldzjpyihgakdetbn.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_sku7oKoqnk6iQNn047V6Ww_HgqHrlRX';
+const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+let user = null;
+let tareas = [], mercado = [], recordatorios = [];
+let calFecha = new Date();
+let authMode = 'login';
+let checkerId = null;
+let diaSeleccionado = new Date().toISOString().split('T')[0];
+
+async function init(){
+  const { data: { session } } = await supabaseClient.auth.getSession();
+  if(session?.user){ user = session.user; showApp(); } 
+  else { showAuth(); }
+}
+
+function showAuth(){ 
+  document.getElementById('screen-auth').classList.add('active'); 
+  document.getElementById('screen-app').classList.remove('active'); 
+}
+
+function showApp(){ 
+  document.getElementById('screen-auth').classList.remove('active'); 
+  document.getElementById('screen-app').classList.add('active'); 
+  document.getElementById('chip-user').textContent = user.email.substring(0,2).toUpperCase(); 
+  document.getElementById('profileEmail').textContent = user.email;
+  
+  if('Notification' in window && Notification.permission === 'granted'){
+    document.getElementById('toggle-notif').checked = true;
+  }
+
+  loadData(); 
+  startReminderChecker(); 
+}
+
+function setAuthMode(m){
+  authMode = m;
+  document.getElementById('tab-login').classList.remove('active');
+  document.getElementById('tab-signup').classList.remove('active');
+  document.getElementById(m === 'login' ? 'tab-login' : 'tab-signup').classList.add('active');
+  document.getElementById('btn-auth-submit').textContent = m === 'login' ? 'Iniciar sesión' : 'Crear cuenta';
+  hideError();
+}
+
+function showError(msg){
+  const el = document.getElementById('auth-error');
+  el.textContent = msg;
+  el.classList.add('show');
+}
+
+function hideError(){ document.getElementById('auth-error').classList.remove('show'); }
+
+async function handleAuth(e){
+  e.preventDefault();
+  const email = document.getElementById('auth-email').value;
+  const pass = document.getElementById('auth-pass').value;
+  const btn = document.getElementById('btn-auth-submit');
+  
+  btn.disabled = true; btn.textContent = 'Procesando...'; hideError();
+
+  try{
+    if(authMode === 'login'){
+      const { error } = await supabaseClient.auth.signInWithPassword({email, password: pass});
+      if(error) throw error;
+    } else {
+      const { data, error } = await supabaseClient.auth.signUp({email, password: pass});
+      if(error) throw error;
+      if(!data.session){
+        showError('Cuenta creada. Revisa tu correo o desactiva "Confirmar correo" en Supabase.');
+        setAuthMode('login'); 
+        return;
+      }
+    }
+    
+    const { data:{session} } = await supabaseClient.auth.getSession();
+    if(session?.user){ user = session.user; showApp(); } 
+    else { showError('Error: No se pudo iniciar sesión.'); }
+  } catch(errMsg){ 
+    showError(errMsg.message || 'Error de conexión'); 
+  } finally { 
+    btn.disabled = false; 
+    btn.textContent = authMode === 'login' ? 'Iniciar sesión' : 'Crear cuenta'; 
+  }
+}
+
+async function signInGoogle(){
+  hideError();
+  try{
+    const { error } = await supabaseClient.auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo: window.location.href }
+    });
+    if(error) throw error;
+  }catch(errMsg){ showError(errMsg.message); }
+}
+
+async function signOut(){
+  await supabaseClient.auth.signOut();
+  user=null; tareas=[]; mercado=[]; recordatorios=[];
+  if(checkerId) clearInterval(checkerId); checkerId = null;
+  showAuth();
+}
+
+async function loadData(){
+  if(!user) return;
+  const uid = user.id;
+  try {
+    const [t,m,r] = await Promise.all([
+      supabaseClient.from('tareas').select('*').eq('user_id',uid).order('fecha',{ascending:true}).order('hora',{ascending:true}),
+      supabaseClient.from('mercado').select('*').eq('user_id',uid).order('creada',{ascending:false}),
+      supabaseClient.from('recordatorios').select('*').eq('user_id',uid).order('fecha',{ascending:true}).order('hora',{ascending:true})
+    ]);
+    if(t.error) console.error("Error tareas:", t.error);
+    if(m.error) console.error("Error mercado:", m.error);
+    if(r.error) console.error("Error recordatorios:", r.error);
+    tareas = t.data||[];
+    mercado = m.data||[];
+    recordatorios = r.data||[];
+    renderTasks(); renderMarket(); renderReminders(); renderCalendar();
+  } catch (e) {
+    toast('Error al cargar datos. Revisa permisos en Supabase.');
+  }
+}
+
+// --- TAREAS ---
+function renderTasks(){
+  const el=document.getElementById('listaTareas'); el.innerHTML='';
+  if(tareas.length===0){ el.innerHTML='<div class="empty"><div class="empty-icon">📝</div><h3>No hay tareas</h3><p>Agrega una nueva tarea para empezar.</p></div>'; return; }
+  
+  const pendientes = tareas.filter(t=>!t.completada);
+  const completadas = tareas.filter(t=>t.completada);
+
+  if(pendientes.length === 0){
+    el.innerHTML = '<div class="empty"><div class="empty-icon">🎉</div><h3>¡Todo al día!</h3><p>No tienes tareas pendientes.</p></div>';
+  } else {
+    pendientes.forEach(x => {
+      const d=document.createElement('div'); 
+      d.className='item-card';
+      const bClass = 'badge-'+(x.tag||'personal');
+      d.innerHTML=`
+        <div class="checkbox" onclick="toggleTask('${x.id}', false)"></div>
+        <div class="item-content">
+          <span class="item-title">${escapeHtml(x.titulo)}</span>
+          <div class="item-meta">
+            <span class="badge ${bClass}">${x.tag}</span>
+            ${x.fecha?`<span>📅 ${x.fecha}</span>`:''}
+            ${x.hora?`<span>⏰ ${x.hora}</span>`:''}
+          </div>
+          ${x.descripcion?`<div style="font-size:.85rem;color:var(--muted);margin-top:6px">${escapeHtml(x.descripcion)}</div>`:''}
+        </div>
+        <div class="item-actions">
+          <button class="btn-icon" onclick="editTask('${x.id}')">✏️</button>
+          <button class="btn-icon" onclick="deleteTask('${x.id}')">🗑️</button>
+        </div>`;
+      el.appendChild(d);
+    });
+  }
+
+  if(completadas.length > 0){
+    const btn = document.createElement('button');
+    btn.className = 'btn btn-secondary btn-sm';
+    btn.style.cssText = 'width:100%;margin-top:12px';
+    btn.textContent = `✅ Ver completadas (${completadas.length})`;
+    btn.onclick = () => {
+      const cont = document.getElementById('completadasCont');
+      const oculto = cont.style.display === 'none';
+      cont.style.display = oculto ? 'block' : 'none';
+      btn.textContent = oculto ? `🔼 Ocultar completadas` : `✅ Ver completadas (${completadas.length})`;
+    };
+    el.appendChild(btn);
+
+    const cont = document.createElement('div');
+    cont.id = 'completadasCont';
+    cont.style.display = 'none';
+    cont.style.marginTop = '10px';
+
+    completadas.forEach(x => {
+      const d=document.createElement('div'); 
+      d.className='item-card completed';
+      d.innerHTML=`
+        <div class="checkbox checked" onclick="toggleTask('${x.id}', true)"></div>
+        <div class="item-content">
+          <span class="item-title">${escapeHtml(x.titulo)}</span>
+          <div class="item-meta"><span>Completada</span></div>
+        </div>
+        <div class="item-actions">
+          <button class="btn-icon" onclick="deleteTask('${x.id}')">🗑️</button>
+        </div>`;
+      cont.appendChild(d);
+    });
+
+    el.appendChild(cont);
+  }
+}
+
+function openTaskModal(id=null){
+  document.getElementById('mtTask').textContent=id?'Editar Tarea':'Nueva Tarea';
+  document.getElementById('tkTitulo').value=''; 
+  document.getElementById('tkDesc').value=''; 
+  document.getElementById('tkFecha').value=new Date().toISOString().split('T')[0]; 
+  document.getElementById('tkHora').value=''; 
+  document.getElementById('tkTag').value='personal'; 
+  document.getElementById('tkNotif').checked=false;
+  
+  if(id){ 
+    const x=tareas.find(t=>t.id===id); 
+    document.getElementById('tkTitulo').value=x.titulo; 
+    document.getElementById('tkDesc').value=x.descripcion||''; 
+    document.getElementById('tkFecha').value=x.fecha||''; 
+    document.getElementById('tkHora').value=x.hora||''; 
+    document.getElementById('tkTag').value=x.tag||'personal'; 
+    document.getElementById('tkNotif').checked=x.notif||false; 
+    document.getElementById('modalTask').dataset.id=id; 
+  } else delete document.getElementById('modalTask').dataset.id;
+  
+  document.getElementById('modalTask').classList.add('open');
+}
+
+async function saveTask(){
+  const titulo=document.getElementById('tkTitulo').value.trim(); 
+  if(!titulo){ toast('Escribe un título'); return; }
+  
+  const payload={ 
+    user_id:user.id, 
+    titulo, 
+    descripcion:document.getElementById('tkDesc').value.trim(), 
+    fecha:document.getElementById('tkFecha').value||null, 
+    hora:document.getElementById('tkHora').value||null, 
+    tag:document.getElementById('tkTag').value, 
+    notif:document.getElementById('tkNotif').checked, 
+    completada:false 
+  };
+  
+  const modal=document.getElementById('modalTask'); 
+  const id=modal.dataset.id;
+  
+  try {
+    if(id){ 
+      const { error } = await supabaseClient.from('tareas').update(payload).eq('id',id);
+      if(error) throw error;
+    } else { 
+      const { error } = await supabaseClient.from('tareas').insert([payload]);
+      if(error) throw error;
+    }
+    closeModal('modalTask'); await loadData(); toast(id ? 'Tarea actualizada' : 'Tarea creada');
+  } catch(e) { alert('Error al guardar tarea: ' + e.message); }
+}
+
+async function toggleTask(id, completada){
+  try {
+    await supabaseClient.from('tareas').update({completada:!completada}).eq('id',id);
+    await loadData();
+  } catch(e) { toast('Error al actualizar'); }
+}
+
+async function editTask(id){ openTaskModal(id); }
+async function deleteTask(id){ 
+  if(confirm('¿Eliminar esta tarea?')){ 
+    try {
+      await supabaseClient.from('tareas').delete().eq('id',id); 
+      await loadData(); toast('Tarea eliminada'); 
+    } catch(e) { toast('Error al eliminar'); }
+  } 
+}
+
+// --- MERCADO ---
+function renderMarket(){
+  const el=document.getElementById('listaMercado'); el.innerHTML='';
+  if(mercado.length===0){ el.innerHTML='<div class="empty"><div class="empty-icon">🛒</div><h3>Lista vacía</h3><p>Agrega productos a tu lista.</p></div>'; return; }
+
+  const pendientes = mercado.filter(m => !m.comprado);
+  const comprados = mercado.filter(m => m.comprado);
+
+  if(pendientes.length === 0){
+    el.innerHTML = '<div class="empty"><div class="empty-icon">🎉</div><h3>¡Todo comprado!</h3><p>No tienes productos pendientes.</p></div>';
+  } else {
+    pendientes.forEach(x => {
+      const d=document.createElement('div'); 
+      d.className='item-card';
+      d.style.borderLeftColor = x.urgente ? 'var(--danger)' : 'var(--success)';
+      d.innerHTML=`
+        <div class="checkbox" onclick="toggleMarket('${x.id}', false)"></div>
+        <div class="item-content">
+          <span class="item-title">${escapeHtml(x.nombre)}</span>
+          <div class="item-meta">
+            <span class="badge badge-mercado">${x.categoria||'General'}</span>
+            <span>Cantidad: <strong>${x.cantidad||1}</strong></span>
+            ${x.urgente ? '<span class="badge badge-urgente">Urgente</span>' : ''}
+          </div>
+        </div>
+        <div class="item-actions">
+          <button class="btn-icon" onclick="editMarket('${x.id}')">✏️</button>
+          <button class="btn-icon" onclick="deleteMarket('${x.id}')">🗑️</button>
+        </div>`;
+      el.appendChild(d);
+    });
+  }
+
+  if(comprados.length > 0){
+    const btn = document.createElement('button');
+    btn.className = 'btn btn-secondary btn-sm';
+    btn.style.cssText = 'width:100%;margin-top:12px';
+    btn.textContent = `✅ Ver comprados (${comprados.length})`;
+    btn.onclick = () => {
+      const cont = document.getElementById('compradosCont');
+      const oculto = cont.style.display === 'none';
+      cont.style.display = oculto ? 'block' : 'none';
+      btn.textContent = oculto ? `🔼 Ocultar comprados` : `✅ Ver comprados (${comprados.length})`;
+    };
+    el.appendChild(btn);
+
+    const cont = document.createElement('div');
+    cont.id = 'compradosCont';
+    cont.style.display = 'none';
+    cont.style.marginTop = '10px';
+
+    comprados.forEach(x => {
+      const d=document.createElement('div'); 
+      d.className='item-card completed';
+      d.innerHTML=`
+        <div class="checkbox checked" onclick="toggleMarket('${x.id}', true)"></div>
+        <div class="item-content">
+          <span class="item-title">${escapeHtml(x.nombre)}</span>
+          <div class="item-meta"><span>Comprado (${x.cantidad||1})</span></div>
+        </div>
+        <div class="item-actions">
+          <button class="btn-icon" onclick="deleteMarket('${x.id}')">🗑️</button>
+        </div>`;
+      cont.appendChild(d);
+    });
+
+    el.appendChild(cont);
+  }
+}
+
+function openMarketModal(id=null){ 
+  document.getElementById('mkNombre').value=''; 
+  document.getElementById('mkCantidad').value='1'; 
+  document.getElementById('mkCategoria').value='general'; 
+  document.getElementById('mkUrgente').checked=false;
+
+  if(id){
+    const x = mercado.find(m=>m.id===id);
+    if(x){
+      document.getElementById('mkNombre').value = x.nombre;
+      document.getElementById('mkCantidad').value = x.cantidad||1;
+      document.getElementById('mkCategoria').value = x.categoria||'general';
+      document.getElementById('mkUrgente').checked = x.urgente||false;
+      document.getElementById('modalMarket').dataset.id = id;
+      document.querySelector('#modalMarket .modal-title').textContent = 'Editar Producto';
+    }
+  } else {
+    delete document.getElementById('modalMarket').dataset.id;
+    document.querySelector('#modalMarket .modal-title').textContent = 'Agregar Producto';
+  }
+
+  document.getElementById('modalMarket').classList.add('open'); 
+}
+
+async function saveMarket(){
+  const nombre=document.getElementById('mkNombre').value.trim(); 
+  if(!nombre){ toast('Escribe un producto'); return; }
+
+  const modal = document.getElementById('modalMarket');
+  const id = modal.dataset.id;
+
+  const payload = {
+    user_id: user.id,
+    nombre,
+    cantidad: parseInt(document.getElementById('mkCantidad').value)||1,
+    categoria: document.getElementById('mkCategoria').value,
+    urgente: document.getElementById('mkUrgente').checked,
+    comprado: false
+  };
+
+  try {
+    if(id){
+      const { error } = await supabaseClient.from('mercado').update(payload).eq('id', id);
+      if(error) throw error;
+    } else {
+      const { error } = await supabaseClient.from('mercado').insert([payload]);
+      if(error) throw error;
+    }
+    closeModal('modalMarket'); await loadData(); toast(id ? 'Producto actualizado' : 'Producto agregado');
+  } catch(e) { alert('Error al guardar producto: ' + e.message); }
+}
+
+async function editMarket(id){ openMarketModal(id); }
+
+async function toggleMarket(id, comprado){ 
+  try {
+    await supabaseClient.from('mercado').update({comprado:!comprado}).eq('id',id); 
+    await loadData(); 
+  } catch(e) { toast('Error al actualizar'); }
+}
+
+async function deleteMarket(id){ 
+  if(confirm('¿Eliminar producto?')){
+    try {
+      await supabaseClient.from('mercado').delete().eq('id',id); 
+      await loadData(); toast('Producto eliminado');
+    } catch(e) { toast('Error al eliminar'); }
+  }
+}
+
+// --- RECORDATORIOS ---
+function renderReminders(){
+  const el=document.getElementById('listaRecordatorios'); el.innerHTML='';
+  if(recordatorios.length===0){ el.innerHTML='<div class="empty"><div class="empty-icon">🔔</div><h3>Sin recordatorios</h3><p>Programa un aviso para no olvidar nada.</p></div>'; return; }
+  
+  const pendientes = recordatorios.filter(r => !r.disparado);
+  const cumplidos = recordatorios.filter(r => r.disparado);
+
+  if(pendientes.length === 0){
+    el.innerHTML = '<div class="empty"><div class="empty-icon">🎉</div><h3>¡Todo al día!</h3><p>No tienes recordatorios pendientes.</p></div>';
+  } else {
+    pendientes.forEach(r => {
+      const d=document.createElement('div'); 
+      d.className='item-card';
+      d.style.borderLeftColor = 'var(--warning)';
+      d.innerHTML=`
+        <div class="checkbox" onclick="toggleReminder('${r.id}', false)"></div>
+        <div class="item-content">
+          <span class="item-title">${escapeHtml(r.titulo)}</span>
+          <div class="item-meta">
+            <span>📅 ${r.fecha}</span>
+            <span>⏰ ${r.hora}</span>
+          </div>
+          ${r.descripcion?`<div style="font-size:.85rem;color:var(--muted);margin-top:6px">${escapeHtml(r.descripcion)}</div>`:''}
+        </div>
+        <div class="item-actions">
+          <button class="btn-icon" onclick="editReminder('${r.id}')">✏️</button>
+          <button class="btn-icon" onclick="deleteReminder('${r.id}')">🗑️</button>
+        </div>`;
+      el.appendChild(d);
+    });
+  }
+
+  if(cumplidos.length > 0){
+    const btn = document.createElement('button');
+    btn.className = 'btn btn-secondary btn-sm';
+    btn.style.cssText = 'width:100%;margin-top:12px';
+    btn.textContent = `✅ Ver cumplidos (${cumplidos.length})`;
+    btn.onclick = () => {
+      const cont = document.getElementById('cumplidosCont');
+      const oculto = cont.style.display === 'none';
+      cont.style.display = oculto ? 'block' : 'none';
+      btn.textContent = oculto ? `🔼 Ocultar cumplidos` : `✅ Ver cumplidos (${cumplidos.length})`;
+    };
+    el.appendChild(btn);
+
+    const cont = document.createElement('div');
+    cont.id = 'cumplidosCont';
+    cont.style.display = 'none';
+    cont.style.marginTop = '10px';
+
+    cumplidos.forEach(r => {
+      const d=document.createElement('div'); 
+      d.className='item-card completed';
+      d.innerHTML=`
+        <div class="checkbox checked" onclick="toggleReminder('${r.id}', true)"></div>
+        <div class="item-content">
+          <span class="item-title">${escapeHtml(r.titulo)}</span>
+          <div class="item-meta"><span>Cumplido (${r.fecha} ${r.hora})</span></div>
+        </div>
+        <div class="item-actions">
+          <button class="btn-icon" onclick="deleteReminder('${r.id}')">🗑️</button>
+        </div>`;
+      cont.appendChild(d);
+    });
+
+    el.appendChild(cont);
+  }
+}
+
+async function toggleReminder(id, disparado){
+  try {
+    await supabaseClient.from('recordatorios').update({disparado:!disparado}).eq('id',id);
+    await loadData();
+  } catch(e) { toast('Error al actualizar'); }
+}
+
+function openReminderModal(id=null){ 
+  document.getElementById('mrTitle').textContent = id ? 'Editar Recordatorio' : 'Nuevo Recordatorio';
+  document.getElementById('btn-rm-save').textContent = id ? 'Guardar Cambios' : 'Programar';
+
+  document.getElementById('rmTitulo').value=''; 
+  document.getElementById('rmDesc').value=''; 
+  document.getElementById('rmFecha').value=new Date().toISOString().split('T')[0]; 
+  document.getElementById('rmHora').value=''; 
+
+  if(id){
+    const r = recordatorios.find(x=>x.id===id);
+    if(r){
+      document.getElementById('rmTitulo').value = r.titulo;
+      document.getElementById('rmDesc').value = r.descripcion||'';
+      document.getElementById('rmFecha').value = r.fecha||'';
+      document.getElementById('rmHora').value = r.hora||'';
+      document.getElementById('modalReminder').dataset.id = id;
+    }
+  } else {
+    delete document.getElementById('modalReminder').dataset.id;
+  }
+
+  document.getElementById('modalReminder').classList.add('open'); 
+}
+
+async function saveReminder(){
+  const titulo=document.getElementById('rmTitulo').value.trim(); 
+  if(!titulo){ toast('Escribe un título'); return; }
+  const fecha=document.getElementById('rmFecha').value, hora=document.getElementById('rmHora').value; 
+  if(!fecha||!hora){ toast('Selecciona fecha y hora'); return; }
+  
+  const modal = document.getElementById('modalReminder');
+  const id = modal.dataset.id;
+
+  const payload = {
+    user_id: user.id,
+    titulo,
+    descripcion: document.getElementById('rmDesc').value.trim(),
+    fecha,
+    hora,
+    disparado: false
+  };
+
+  try {
+    if(id){
+      const { error } = await supabaseClient.from('recordatorios').update(payload).eq('id', id);
+      if(error) throw error;
+    } else {
+      const { error } = await supabaseClient.from('recordatorios').insert([payload]);
+      if(error) throw error;
+    }
+    closeModal('modalReminder'); await loadData(); toast(id ? 'Recordatorio actualizado' : 'Recordatorio programado');
+  } catch(e) { alert('Error al guardar recordatorio: ' + e.message); }
+}
+
+async function editReminder(id){ openReminderModal(id); }
+
+async function deleteReminder(id){ 
+  if(confirm('¿Eliminar recordatorio?')){
+    try {
+      await supabaseClient.from('recordatorios').delete().eq('id',id); 
+      await loadData(); toast('Recordatorio eliminado');
+    } catch(e) { toast('Error al eliminar'); }
+  }
+}
+
+function startReminderChecker(){
+  if(checkerId) return;
+  checkerId = setInterval(()=>{
+    if(!('Notification' in window) || Notification.permission !== 'granted') return;
+    const ahora = new Date();
+    const f = ahora.getFullYear() + '-' + String(ahora.getMonth()+1).padStart(2,'0') + '-' + String(ahora.getDate()).padStart(2,'0');
+    const h = String(ahora.getHours()).padStart(2,'0') + ':' + String(ahora.getMinutes()).padStart(2,'0');
+    
+    recordatorios.forEach(r=>{ 
+      if(!r.disparado && r.fecha===f && r.hora===h){ 
+        r.disparado=true; 
+        supabaseClient.from('recordatorios').update({disparado:true}).eq('id',r.id).then(); 
+        new Notification('🔔 Recordatorio', {body:r.titulo}); 
+        toast('¡Recordatorio: ' + r.titulo + '!'); 
+      } 
+    });
+  }, 30000);
+}
+
+// --- CALENDARIO ---
+function renderCalendar(){
+  const dias=['Dom','Lun','Mar','Mié','Jue','Vie','Sáb']; 
+  document.getElementById('diasSemana').innerHTML = dias.map(d=>`<div class="cal-day-head">${d}</div>`).join('');
+  
+  const anio = calFecha.getFullYear(), mes = calFecha.getMonth(); 
+  const nombreMes = calFecha.toLocaleDateString('es-ES',{month:'long',year:'numeric'});
+  document.getElementById('mesActual').textContent = nombreMes;
+  
+  const primerDia = new Date(anio,mes,1).getDay();
+  const totalDias = new Date(anio,mes+1,0).getDate();
+  const hoyStr = new Date().toISOString().split('T')[0];
+  
+  const grid = document.getElementById('calDias'); 
+  grid.innerHTML='';
+  
+  for(let i=0;i<primerDia;i++) grid.appendChild(document.createElement('div'));
+  
+  for(let d=1; d<=totalDias; d++){
+    const fs = `${anio}-${String(mes+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+    const di = document.createElement('div'); 
+    di.className = 'cal-day'; 
+    
+    if(fs === hoyStr) di.classList.add('today');
+    if(fs === diaSeleccionado) di.classList.add('selected');
+    
+    const ev = tareas.some(t=>t.fecha===fs) || recordatorios.some(r=>r.fecha===fs); 
+    di.innerHTML = ev ? `<div class="num">${d}</div><div class="dot"></div>` : `<div class="num">${d}</div>`;
+    
+    di.onclick = () => { 
+      diaSeleccionado = fs; 
+      renderCalendar(); 
+    };
+    grid.appendChild(di);
+  }
+  
+  renderDetallesDia(diaSeleccionado);
+}
+
+function renderDetallesDia(fs){
+  const el = document.getElementById('calDetalles');
+  const t_dia = tareas.filter(t=>t.fecha===fs && !t.completada);
+  const r_dia = recordatorios.filter(r=>r.fecha===fs && !r.disparado);
+  
+  let html = `<h3>📅 Programado para el ${fs.split('-').reverse().join('/')}</h3>`;
+  
+  if(t_dia.length === 0 && r_dia.length === 0){
+    html += '<div style="text-align:center;color:var(--muted);padding:20px;font-size:.9rem">No hay eventos pendientes para este día.</div>';
+  } else {
+    t_dia.forEach(t => {
+      html += `<div class="cal-item"><span>✅</span> <span style="flex:1">${escapeHtml(t.titulo)}</span><span style="font-size:.8rem;color:var(--muted)">${t.hora||'Todo el día'}</span></div>`;
+    });
+    r_dia.forEach(r => {
+      html += `<div class="cal-item"><span>🔔</span> <span style="flex:1">${escapeHtml(r.titulo)}</span><span style="font-size:.8rem;color:var(--muted)">${r.hora}</span></div>`;
+    });
+  }
+  el.innerHTML = html;
+}
+
+function cambiarMes(dir){ 
+  calFecha.setMonth(calFecha.getMonth()+dir); 
+  renderCalendar(); 
+}
+
+// --- UTILIDADES ---
+function toast(m){ 
+  const el = document.getElementById('toast'); 
+  el.textContent = m; 
+  el.classList.add('show'); 
+  setTimeout(()=>el.classList.remove('show'), 3000); 
+}
+
+function escapeHtml(s){ 
+  const d = document.createElement('div'); 
+  d.textContent = s; 
+  return d.innerHTML; 
+}
+
+function showSection(s){
+  document.querySelectorAll('.screen').forEach(x => {
+    if(x.id.startsWith('sec-')) x.classList.remove('active');
+  });
+  document.getElementById('sec-'+s).classList.add('active');
+  
+  const names = ['tasks','market','reminders','calendar','profile'];
+  document.querySelectorAll('.bottom-nav .nav-item').forEach((x,i) => { 
+    x.classList.toggle('active', names[i] === s); 
+  });
+  
+  if(s === 'calendar'){
+    diaSeleccionado = new Date().toISOString().split('T')[0];
+    calFecha = new Date();
+    renderCalendar();
+  }
+}
+
+function closeModal(id){ document.getElementById(id).classList.remove('open'); }
+
+async function requestNotif(){
+  if(!('Notification' in window)){ toast('Tu navegador no soporta notificaciones'); return; }
+  
+  if(Notification.permission === 'granted'){ 
+    toast('Notificaciones ya están activas'); 
+    return; 
+  }
+  
+  const p = await Notification.requestPermission(); 
+  if(p === 'granted'){ 
+    toast('Notificaciones activadas'); 
+  } else {
+    document.getElementById('toggle-notif').checked = false;
+    toast('Permiso denegado');
+  }
+}
+
+// Registrar Service Worker PWA
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js')
+      .then(() => console.log('✅ PWA Service Worker registrado'))
+      .catch((err) => console.warn('⚠️ Service Worker no registrado:', err));
+  });
+}
+
+init();
+</script>
+</body>
+</html>
